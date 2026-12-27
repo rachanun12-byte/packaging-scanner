@@ -62,7 +62,9 @@
   </div>
 
   <script>
-    const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbzH7u85ZE5quQkYQDXaVM6WZnwgu6sdMFImP2yyGiF-noKqPeLosRmqt9T_Fr8-u3kT/exec';
+    // 1. เปลี่ยนลิงก์ด้านล่างนี้เป็นลิงก์ /exec ตัวล่าสุดของคุณ
+    const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbwiBvgF7-sBJpRc-x0D9MHtKaL3BADAF4UmclMgEs5ET9V9Qd6e1PMnIbgdfaS_eMMy/exec';
+    // 2. รหัสยืนยันตรงกับใน Code.gs
     const SCAN_TOKEN = 'PACK_2026_OK';
 
     let currentMode = 'OUT';
@@ -83,71 +85,4 @@
       document.getElementById('btn-out').classList.toggle('active', mode === 'OUT');
     }
 
-    function showStatus(msg, stock, cssClass) {
-      const box = document.getElementById('status');
-      box.className = cssClass;
-      box.innerHTML = msg + (stock ? '<br><span style="font-size:14px;font-weight:normal;">' + stock + '</span>' : '');
-      box.style.display = 'block';
-    }
-
-    async function sendToSheet(barcodeText) {
-      if (isProcessing) return;
-      const staff = document.getElementById('scannerName').value.trim();
-      if (!staff) {
-        showStatus('กรุณาระบุชื่อผู้สแกนก่อนครับ', '', 'error');
-        return;
-      }
-
-      isProcessing = true;
-      saveStaff();
-      const qty = Math.max(1, Number(document.getElementById('qty').value) || 1);
-      const note = document.getElementById('note').value || '';
-      showStatus('กำลังบันทึกข้อมูล...', '', 'error');
-
-      try {
-        const res = await fetch(WEB_APP_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({
-            token: SCAN_TOKEN,
-            barcode: barcodeText,
-            mode: currentMode,
-            qty: qty,
-            scannerName: staff,
-            note: note
-          })
-        });
-        const data = await res.json();
-        if (data.success) {
-          let cls = data.type === 'IN' ? 'success-in' : 'success-out';
-          if (data.isLow) cls = 'warning-low';
-          showStatus(data.message, data.stock, cls);
-          document.getElementById('note').value = '';
-          if (navigator.vibrate) navigator.vibrate(data.isLow ? [150, 80, 150] : 150);
-        } else {
-          showStatus(data.message || 'บันทึกไม่สำเร็จ', '', 'error');
-        }
-      } catch (err) {
-        showStatus('เกิดข้อผิดพลาด: ' + err.message, '', 'error');
-      } finally {
-        setTimeout(() => { isProcessing = false; }, 2000);
-      }
-    }
-
-    function manualInput() {
-      const code = prompt('กรอกเลขบาร์โค้ดบนกล่อง/ห่อ:');
-      if (code) sendToSheet(code);
-    }
-
-    const html5QrcodeScanner = new Html5QrcodeScanner(
-      'reader',
-      { fps: 10, qrbox: { width: 250, height: 150 } },
-      false
-    );
-    html5QrcodeScanner.render(
-      (decodedText) => { sendToSheet(decodedText); },
-      () => {}
-    );
-  </script>
-</body>
-</html>
+    function showStatus(msg
