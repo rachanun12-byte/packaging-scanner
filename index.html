@@ -14,10 +14,16 @@
     input, select, button { width: 100%; box-sizing: border-box; padding: 12px; border-radius: 10px; font-size: 1rem; }
     input, select { border: 1px solid #d1d5db; background: #fff; }
     .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+    .row-code { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+    .row-code button { width: auto; padding: 0 14px; }
     button { border: 0; cursor: pointer; font-weight: 700; }
     .btn-primary { background: #0f766e; color: #fff; margin-top: 12px; }
     .btn-sub { background: #e5e7eb; color: #111827; }
     #reader { width: 100%; border-radius: 12px; overflow: hidden; margin-top: 10px; display: none; }
+    .preview { margin-top: 10px; padding: 12px; border-radius: 10px; border: 1px solid #e5e7eb; background: #f9fafb; font-size: .92rem; }
+    .preview.found { border-color: #86efac; background: #f0fdf4; }
+    .preview.missing { border-color: #fca5a5; background: #fef2f2; color: #991b1b; }
+    .preview-title { font-weight: 700; font-size: 1rem; margin-bottom: 4px; }
     .status { margin-top: 10px; padding: 12px; border-radius: 10px; font-size: .92rem; white-space: pre-wrap; word-break: break-word; background: #f3f4f6; }
     .ok { background: #dcfce7; color: #166534; }
     .err { background: #fee2e2; color: #991b1b; }
@@ -35,7 +41,12 @@
       <div id="reader"></div>
 
       <label for="code">รหัสสินค้า หรือ บาร์โค้ด</label>
-      <input id="code" placeholder="เช่น 056-01-001-D" autocomplete="off" />
+      <div class="row-code">
+        <input id="code" placeholder="เช่น 056-01-001-D" autocomplete="off" />
+        <button type="button" class="btn-sub" id="btnCheck">เช็กชื่อ</button>
+      </div>
+
+      <div id="preview" class="preview missing">ยังไม่ได้ตรวจสอบสินค้า</div>
 
       <div class="row">
         <div>
@@ -67,6 +78,7 @@
 
     const statusEl = document.getElementById('status');
     const codeEl = document.getElementById('code');
+    const previewEl = document.getElementById('preview');
     const typeEl = document.getElementById('type');
     const qtyEl = document.getElementById('qty');
     const scannerEl = document.getElementById('scanner');
@@ -74,10 +86,17 @@
     const readerEl = document.getElementById('reader');
 
     let scannerInstance = null;
+    let verifiedCode = '';
+    let lookupSeq = 0;
 
     function setStatus(msg, isError = false) {
       statusEl.textContent = msg;
       statusEl.className = 'status ' + (isError ? 'err' : 'ok');
+    }
+
+    function setPreview(html, state = 'missing') {
+      previewEl.innerHTML = html;
+      previewEl.className = 'preview ' + state;
     }
 
     async function parseApiResponse(res) {
@@ -87,6 +106,44 @@
       } catch (_) {
         const snippet = text.replace(/\s+/g, ' ').slice(0, 240);
         throw new Error('Google ส่งหน้า HTML กลับมาแทน JSON (HTTP ' + res.status + '): ' + snippet);
+      }
+    }
+
+    async function lookupItem() {
+      const code = codeEl.value.trim();
+      verifiedCode = '';
+      const seq = ++lookupSeq;
+
+      if (!code) {
+        setPreview('ยังไม่ได้ตรวจสอบสินค้า', 'missing');
+        return null;
+      }
+
+      setPreview('กำลังค้นหาชื่อสินค้า...', 'missing');
+      try {
+        const url = `${WEB_APP_URL}?code=${encodeURIComponent(code)}`;
+        const res = await fetch(url, { method: 'GET', redirect: 'follow' });
+        const data = await parseApiResponse(res);
+        if (seq !== lookupSeq) return null;
+
+        if (!data.ok || !data.item) {
+          setPreview(`ไม่พบรหัสนี้ใน Master: <b>${code}</b>`, 'missing');
+          return null;
+        }
+
+        const it = data.item;
+        verifiedCode = code;
+        setPreview(
+          `<div class="preview-title">${it.name || '(ไม่มีชื่อสินค้า)'}</div>` +
+          `รหัส: <b>${it.sku}</b> · หมวด: ${it.category || '-'} · หน่วย: ${it.unit || '-'}<br>` +
+          `สต็อกปัจจุบัน: <b>${it.stock}</b> · สถานะ: ${it.status || '-'}`,
+          'found'
+        );
+        return it;
+      } catch (err) {
+        if (seq !== lookupSeq) return null;
+        setPreview('ตรวจชื่อสินค้าไม่สำเร็จ: ' + err.message, 'missing');
+        return null;
       }
     }
 
@@ -102,6 +159,14 @@
       if (!payload.code) {
         setStatus('กรุณากรอกหรือสแกนรหัสสินค้า', true);
         return;
+      }
+
+      if (verifiedCode !== payload.code) {
+        const found = await lookupItem();
+        if (!found) {
+          setStatus('ไม่พบรหัสนี้ใน Master จึงยังไม่บันทึก กันพิมพ์ผิด', true);
+          return;
+        }
       }
 
       setStatus('กำลังบันทึก...');
@@ -124,6 +189,8 @@
         );
         codeEl.value = '';
         noteEl.value = '';
+        verifiedCode = '';
+        setPreview('ยังไม่ได้ตรวจสอบสินค้า', 'missing');
         codeEl.focus();
       } catch (err) {
         setStatus('ผิดพลาด: ' + err.message, true);
@@ -142,13 +209,32 @@
       if (scannerInstance) return;
 
       readerEl.style.display = 'block';
-      scannerInstance = new Html5Qrcode('reader');
-      const config = { fps: 10, qrbox: { width: 240, height: 140 } };
+      scannerInstance = new Html5Qrcode('reader', { verbose: false });
 
-      const onSuccess = (decodedText) => {
+      const formats = (typeof Html5QrcodeSupportedFormats !== 'undefined')
+        ? [
+            Html5QrcodeSupportedFormats.QR_CODE,
+            Html5QrcodeSupportedFormats.CODE_128,
+            Html5QrcodeSupportedFormats.CODE_39,
+            Html5QrcodeSupportedFormats.EAN_13,
+            Html5QrcodeSupportedFormats.EAN_8,
+            Html5QrcodeSupportedFormats.UPC_A,
+            Html5QrcodeSupportedFormats.UPC_E
+          ]
+        : undefined;
+
+      const config = {
+        fps: 15,
+        qrbox: { width: 300, height: 110 },
+        aspectRatio: 1.777778,
+        ...(formats ? { formatsToSupport: formats } : {})
+      };
+
+      const onSuccess = async (decodedText) => {
         codeEl.value = decodedText.trim();
-        setStatus('สแกนได้รหัส: ' + codeEl.value);
-        stopCamera();
+        setStatus('สแกนได้รหัส: ' + codeEl.value + ' — กำลังเช็กชื่อสินค้า...');
+        await stopCamera();
+        await lookupItem();
       };
 
       try {
@@ -156,9 +242,7 @@
       } catch (_) {
         try {
           const cameras = await Html5Qrcode.getCameras();
-          if (!cameras || cameras.length === 0) {
-            throw new Error('ไม่พบกล้องในอุปกรณ์นี้');
-          }
+          if (!cameras || cameras.length === 0) throw new Error('ไม่พบกล้องในอุปกรณ์นี้');
           const backCam = cameras.find(c => /back|rear|environment/i.test(c.label)) || cameras[cameras.length - 1];
           await scannerInstance.start(backCam.id, config, onSuccess, () => {});
         } catch (err) {
@@ -182,6 +266,18 @@
       readerEl.style.display = 'none';
     }
 
+    codeEl.addEventListener('change', lookupItem);
+    codeEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        lookupItem();
+      }
+    });
+    codeEl.addEventListener('input', () => {
+      verifiedCode = '';
+    });
+
+    document.getElementById('btnCheck').addEventListener('click', lookupItem);
     document.getElementById('btnSave').addEventListener('click', saveStock);
     document.getElementById('btnStartCam').addEventListener('click', startCamera);
     document.getElementById('btnStopCam').addEventListener('click', stopCamera);
