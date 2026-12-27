@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>สแกนสต็อกบรรจุภัณฑ์</title>
+  <script src="https://unpkg.com/html5-qrcode" defer></script>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #f4f6f8; color: #111827; }
+    .wrap { max-width: 540px; margin: 0 auto; padding: 16px; }
+    .card { background: #fff; border-radius: 14px; padding: 16px; box-shadow: 0 2px 10px rgba(0,0,0,.06); }
+    h1 { font-size: 1.2rem; margin: 0 0 12px; }
+    label { display: block; font-size: .9rem; font-weight: 600; margin: 10px 0 4px; }
+    input, select, button { width: 100%; box-sizing: border-box; padding: 12px; border-radius: 10px; font-size: 1rem; }
+    input, select { border: 1px solid #d1d5db; background: #fff; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+    .row-code { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+    .row-code button { width: auto; padding: 0 14px; }
+    button { border: 0; cursor: pointer; font-weight: 700; }
+    .btn-primary { background: #0f766e; color: #fff; margin-top: 12px; }
+    .btn-sub { background: #e5e7eb; color: #111827; }
+    .btn-file { background: #eff6ff; color: #1d4ed8; margin-top: 8px; border: 1px solid #bfdbfe; }
+    #reader { width: 100%; border-radius: 12px; overflow: hidden; margin-top: 10px; display: none; }
+    .preview { margin-top: 10px; padding: 12px; border-radius: 10px; border: 1px solid #e5e7eb; background: #f9fafb; font-size: .92rem; }
+    .preview.found { border-color: #86efac; background: #f0fdf4; }
+    .preview.missing { border-color: #fca5a5; background: #fef2f2; color: #991b1b; }
+    .preview-title { font-weight: 700; font-size: 1rem; margin-bottom: 4px; }
+    .status { margin-top: 10px; padding: 12px; border-radius: 10px; font-size: .92rem; white-space: pre-wrap; word-break: break-word; background: #f3f4f6; }
+    .ok { background: #dcfce7; color: #166534; }
+    .err { background: #fee2e2; color: #991b1b; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>สแกนรับ/เบิกบรรจุภัณฑ์</h1>
+
+      <div class="row">
+        <button type="button" class="btn-sub" id="btnStartCam">เปิดกล้องสแกน</button>
+        <button type="button" class="btn-sub" id="btnStopCam">ปิดกล้อง</button>
+      </div>
+      <button type="button" class="btn-file" id="btnPickPhoto">ถ่ายรูป / เลือกรูปบาร์โค้ด (ทางเลือกสำรอง)</button>
+      <input id="photoInput" type="file" accept="image/*" capture="environment" style="display:none" />
+      <div id="reader"></div>
+
+      <label for="code">รหัสสินค้า หรือ บาร์โค้ด</label>
+      <div class="row-code">
+        <input id="code" placeholder="เช่น 057-03-005-D" autocomplete="off" />
+        <button type="button" class="btn-sub" id="btnCheck">เช็กชื่อ</button>
+      </div>
+
+      <div id="preview" class="preview missing">ยังไม่ได้ตรวจสอบสินค้า</div>
+
+      <div class="row">
+        <div>
+          <label for="type">ประเภท</label>
+          <select id="type">
+            <option value="OUT">เบิกออก (OUT)</option>
+            <option value="IN">รับเข้า (IN)</option>
+          </select>
+        </div>
+        <div>
+          <label for="qty">จำนวน</label>
+          <input id="qty" type="number" min="0.01" step="any" value="1" />
+        </div>
+      </div>
+
+      <label for="scanner">ผู้สแกน</label>
+      <input id="scanner" placeholder="ชื่อผู้สแกน" />
+
+      <label for="note">หมายเหตุ</label>
+      <input id="note" placeholder="ถ้ามี" />
+
+      <button type="button" class="btn-primary" id="btnSave">บันทึกสต็อก</button>
+      <div id="status" class="status">พร้อมใช้งาน</div>
+    </div>
+  </div>
+
+  <script>
+    const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbwoebwnVuCWZJf80Mzy_mR87KuNxbL3VGH4Oo6-u9tvlwRXRtOM1bs0mTXFk8JOwKoXDw/exec';
+
+    const statusEl = document.getElementById('status');
+    const codeEl = document.getElementById('code');
+    const previewEl = document.getElementById('preview');
+    const typeEl = document.getElementById('type');
+    const qtyEl = document.getElementById('qty');
+    const scannerEl = document.getElementById('scanner');
+    const noteEl = document.getElementById('note');
+    const readerEl = document.getElementById('reader');
+    const photoInputEl = document.getElementById('photoInput');
+
+    let scannerInstance = null;
+    let verifiedCode = '';
+    let lookupSeq = 0;
+
+    function escapeHtml(s) {
+      return String(s ?? '').replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    function setStatus(msg, isError = false) {
+      statusEl.textContent = msg;
+      statusEl.className = 'status ' + (isError ? 'err' : 'ok');
+    }
+
+    function setPreview(html, state = 'missing') {
+      previewEl.innerHTML = html;
+      previewEl.className = 'preview ' + state;
+    }
+
+    async function parseApiResponse(res) {
+      const text = await res.text();
+      try {
+        return JSON.parse(text);
+      } catch (_) {
+        throw new Error('ตอบกลับไม่ใช่ JSON (HTTP ' + res.status + ')');
+      }
+    }
+
+    async function lookupItem() {
+      const code = codeEl.value.trim();
+      verifiedCode = '';
+      const seq = ++lookupSeq;
+      if (!code) {
+        setPreview('ยังไม่ได้ตรวจสอบสินค้า', 'missing');
+        return null;
+      }
+
+      setPreview('กำลังค้นหาชื่อสินค้า...', 'missing');
+      try {
+        const res = await fetch(`${WEB_APP_URL}?code=${encodeURIComponent(code)}`, { redirect: 'follow' });
+        const data = await parseApiResponse(res);
+        if (seq !== lookupSeq) return null;
+        if (!data.ok || !data.item) {
+          setPreview(`ไม่พบรหัสนี้ใน Master: <b>${escapeHtml(code)}</b>`, 'missing');
+          return null;
+        }
+        const it = data.item;
+        verifiedCode = code;
+        setPreview(
+          `<div class="preview-title">${escapeHtml(it.name || '(ไม่มีชื่อสินค้า)')}</div>` +
+          `รหัส: <b>${escapeHtml(it.sku)}</b> · สต็อกปัจจุบัน: <b>${escapeHtml(it.stock)}</b> · สถานะ: ${escapeHtml(it.status || '-')}`,
+          'found'
+        );
+        return it;
+      } catch (err) {
+        if (seq !== lookupSeq) return null;
+        setPreview('ตรวจชื่อสินค้าไม่สำเร็จ: ' + escapeHtml(err.message), 'missing');
+        return null;
+      }
+    }
+
+    async function saveStock() {
+      const payload = {
+        code: codeEl.value.trim(),
+        type: typeEl.value,
+        qty: Number(qtyEl.value),
+        scanner: scannerEl.value.trim(),
+        note: noteEl.value.trim()
+      };
+      if (!payload.code) return setStatus('กรุณากรอกหรือสแกนรหัสสินค้า', true);
+
+      if (verifiedCode !== payload.code) {
+        const found = await lookupItem();
+        if (!found) return setStatus('ไม่พบรหัสนี้ใน Master จึงยังไม่บันทึก', true);
+      }
+
+      setStatus('กำลังบันทึก...');
+      try {
+        const res = await fetch(WEB_APP_URL, {
+          method: 'POST',
+          redirect: 'follow',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        });
+        const data = await parseApiResponse(res);
+        if (!data.ok) return setStatus('บันทึกไม่สำเร็จ: ' + (data.error || 'ไม่ทราบสาเหตุ'), true);
+
+        setStatus(`บันทึกสำเร็จ\n${data.sku} (${data.name || '-'})\n${data.type} ${data.qty} · ยอด ${data.previousStock} → ${data.stock} (${data.status})`);
+        codeEl.value = '';
+        noteEl.value = '';
+        verifiedCode = '';
+        setPreview('ยังไม่ได้ตรวจสอบสินค้า', 'missing');
+        codeEl.focus();
+      } catch (err) {
+        setStatus('ผิดพลาด: ' + err.message, true);
+      }
+    }
+
+    async function startCamera() {
+      if (typeof Html5Qrcode === 'undefined') return setStatus('โหลดตัวสแกนกล้องไม่สำเร็จ', true);
+      if (scannerInstance) return;
+      readerEl.style.display = 'block';
+      scannerInstance = new Html5Qrcode('reader', { verbose: false });
+      try {
+        await scannerInstance.start(
+          { facingMode: 'environment' },
+          { fps: 15, qrbox: { width: 300, height: 110 }, aspectRatio: 1.777778 },
+          async (decodedText) => {
+            codeEl.value = decodedText.trim();
+            await stopCamera();
+            await lookupItem();
+          },
+          () => {}
+        );
+      } catch (err) {
+        setStatus('เปิดกล้องไม่ได้: ' + (err.message || err) + ' — ใช้ปุ่มถ่ายรูป/เลือกรูป หรือพิมพ์รหัสแทนได้', true);
+        scannerInstance = null;
+        readerEl.style.display = 'none';
+      }
+    }
+
+    async function stopCamera() {
+      if (!scannerInstance) return;
+      try { await scannerInstance.stop(); await scannerInstance.clear(); } catch (_) {}
+      scannerInstance = null;
+      readerEl.style.display = 'none';
+    }
+
+    async function scanPhotoFile(file) {
+      if (!file || typeof Html5Qrcode === 'undefined') return;
+      const tempScanner = new Html5Qrcode('reader', { verbose: false });
+      try {
+        const decoded = await tempScanner.scanFile(file, true);
+        codeEl.value = String(decoded || '').trim();
+        await lookupItem();
+      } catch (err) {
+        setStatus('อ่านบาร์โค้ดจากรูปไม่สำเร็จ: ' + (err.message || err), true);
+      } finally {
+        try { await tempScanner.clear(); } catch (_) {}
+      }
+    }
+
+    codeEl.addEventListener('change', lookupItem);
+    codeEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); lookupItem(); } });
+    codeEl.addEventListener('input', () => { verifiedCode = ''; });
+    document.getElementById('btnCheck').addEventListener('click', lookupItem);
+    document.getElementById('btnSave').addEventListener('click', saveStock);
+    document.getElementById('btnStartCam').addEventListener('click', startCamera);
+    document.getElementById('btnStopCam').addEventListener('click', stopCamera);
+    document.getElementById('btnPickPhoto').addEventListener('click', () => photoInputEl.click());
+    photoInputEl.addEventListener('change', (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (f) scanPhotoFile(f);
+      e.target.value = '';
+    });
+  </script>
+</body>
+</html>
