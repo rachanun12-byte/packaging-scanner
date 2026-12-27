@@ -2,285 +2,279 @@
 <html lang="th">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>สแกนสต็อกบรรจุภัณฑ์</title>
-  <script src="https://unpkg.com/html5-qrcode" defer></script>
   <style>
-    body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #f4f6f8; color: #111827; }
-    .wrap { max-width: 520px; margin: 0 auto; padding: 16px; }
-    .card { background: #fff; border-radius: 14px; padding: 16px; box-shadow: 0 2px 10px rgba(0,0,0,.06); margin-bottom: 12px; }
-    h1 { font-size: 1.2rem; margin: 0 0 12px; }
-    label { display: block; font-size: .9rem; font-weight: 600; margin: 10px 0 4px; }
-    input, select, button { width: 100%; box-sizing: border-box; padding: 12px; border-radius: 10px; font-size: 1rem; }
-    input, select { border: 1px solid #d1d5db; background: #fff; }
-    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
-    .row-code { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
-    .row-code button { width: auto; padding: 0 14px; }
-    button { border: 0; cursor: pointer; font-weight: 700; }
-    .btn-primary { background: #0f766e; color: #fff; margin-top: 12px; }
-    .btn-sub { background: #e5e7eb; color: #111827; }
-    #reader { width: 100%; border-radius: 12px; overflow: hidden; margin-top: 10px; display: none; }
-    .preview { margin-top: 10px; padding: 12px; border-radius: 10px; border: 1px solid #e5e7eb; background: #f9fafb; font-size: .92rem; }
-    .preview.found { border-color: #86efac; background: #f0fdf4; }
-    .preview.missing { border-color: #fca5a5; background: #fef2f2; color: #991b1b; }
-    .preview-title { font-weight: 700; font-size: 1rem; margin-bottom: 4px; }
-    .status { margin-top: 10px; padding: 12px; border-radius: 10px; font-size: .92rem; white-space: pre-wrap; word-break: break-word; background: #f3f4f6; }
-    .ok { background: #dcfce7; color: #166534; }
-    .err { background: #fee2e2; color: #991b1b; }
+    :root { --bg:#f4f5f7; --card:#fff; --ink:#111827; --muted:#6b7280; --line:#d1d5db; --ok-bg:#dcfce7; --ok:#14532d; --err-bg:#fee2e2; --err:#7f1d1d; }
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 520px; margin: 16px auto; padding: 0 14px 32px; background: var(--bg); color: var(--ink); }
+    .card { background: var(--card); border-radius: 16px; padding: 16px; box-shadow: 0 4px 16px rgba(0,0,0,.06); }
+    h1 { font-size: 19px; margin: 0 0 12px; }
+    label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+    input, select, button { width: 100%; padding: 12px; border-radius: 12px; border: 1px solid var(--line); font-size: 15px; background: #fff; color: var(--ink); }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .row-lookup { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+    button { background: var(--ink); color: #fff; border: none; font-weight: 600; cursor: pointer; margin-top: 10px; }
+    button.sec { background: #e5e7eb; color: var(--ink); }
+    button.lookup-btn { width: auto; margin-top: 0; padding: 0 16px; }
+    video { width: 100%; max-height: 280px; object-fit: cover; border-radius: 12px; background: #000; display: none; margin-top: 10px; }
+    .box { margin-top: 10px; padding: 11px 12px; border-radius: 12px; background: #f3f4f6; font-size: 14px; line-height: 1.45; white-space: pre-wrap; }
+    .ok { background: var(--ok-bg); color: var(--ok); }
+    .err { background: var(--err-bg); color: var(--err); }
+    .history { margin-top: 14px; font-size: 13px; color: var(--muted); }
+    .history-item { padding: 7px 10px; border-radius: 10px; background: #f9fafb; border: 1px solid #eceff3; margin-top: 6px; }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <div class="card">
-      <h1>สแกนรับ/เบิกบรรจุภัณฑ์</h1>
+  <div class="card">
+    <h1>สแกนรับ-เบิกบรรจุภัณฑ์</h1>
 
-      <div class="row">
-        <button type="button" class="btn-sub" id="btnStartCam">เปิดกล้องสแกน</button>
-        <button type="button" class="btn-sub" id="btnStopCam">ปิดกล้อง</button>
+    <div class="row">
+      <button type="button" class="sec" id="btnCam">เปิดกล้องสแกน</button>
+      <button type="button" class="sec" id="btnStop">ปิดกล้อง</button>
+    </div>
+    <video id="video" playsinline muted></video>
+
+    <label for="code">รหัสสินค้า / บาร์โค้ด</label>
+    <div class="row-lookup">
+      <input id="code" placeholder="เช่น 057-03-005-D หรือ IN-BOX750" autocomplete="off" />
+      <button type="button" class="sec lookup-btn" id="btnLookup">เช็กชื่อ</button>
+    </div>
+
+    <div id="info" class="box">ชื่อสินค้า: - | คงเหลือ: -</div>
+
+    <div class="row">
+      <div>
+        <label for="type">ประเภท</label>
+        <select id="type">
+          <option value="OUT">OUT (เบิกออก)</option>
+          <option value="IN">IN (รับเข้า)</option>
+        </select>
       </div>
-      <div id="reader"></div>
-
-      <label for="code">รหัสสินค้า หรือ บาร์โค้ด</label>
-      <div class="row-code">
-        <input id="code" placeholder="เช่น 056-01-001-D" autocomplete="off" />
-        <button type="button" class="btn-sub" id="btnCheck">เช็กชื่อ</button>
+      <div>
+        <label for="qty">จำนวน</label>
+        <input id="qty" type="number" step="any" min="0.01" value="1" />
       </div>
+    </div>
 
-      <div id="preview" class="preview missing">ยังไม่ได้ตรวจสอบสินค้า</div>
+    <label for="scanner">ผู้สแกน</label>
+    <input id="scanner" placeholder="ชื่อพนักงาน" />
 
-      <div class="row">
-        <div>
-          <label for="type">ประเภท</label>
-          <select id="type">
-            <option value="OUT">เบิกออก (OUT)</option>
-            <option value="IN">รับเข้า (IN)</option>
-          </select>
-        </div>
-        <div>
-          <label for="qty">จำนวน</label>
-          <input id="qty" type="number" min="0.01" step="any" value="1" />
-        </div>
-      </div>
+    <label for="note">หมายเหตุ</label>
+    <input id="note" placeholder="ไม่บังคับ" />
 
-      <label for="scanner">ผู้สแกน</label>
-      <input id="scanner" placeholder="ชื่อผู้สแกน" />
+    <button type="button" id="btnSave">บันทึกสต็อก</button>
+    <div id="msg" class="box">พร้อมใช้งาน</div>
 
-      <label for="note">หมายเหตุ</label>
-      <input id="note" placeholder="ถ้ามี" />
-
-      <button type="button" class="btn-primary" id="btnSave">บันทึกสต็อก</button>
-      <div id="status" class="status">พร้อมใช้งาน</div>
+    <div class="history" id="historyWrap" style="display:none;">
+      <strong>บันทึกล่าสุดในเครื่องนี้</strong>
+      <div id="historyList"></div>
     </div>
   </div>
 
   <script>
-    const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbw5GPUHWJ_-3zPcNTqlxp5UjV8vVLLnKI1fmGeHQAoxipjIZeLW3QisBsKpwI3Zmz-7/exec';
+    const API_URL = 'https://script.google.com/macros/s/AKfycbzqS1gC0CJc03eFQSoeOEpx3bsXiXgxBP4HsrRcghKREAP9SY7YOW27B12Lf_5uTLYt/exec';
 
-    const statusEl = document.getElementById('status');
-    const codeEl = document.getElementById('code');
-    const previewEl = document.getElementById('preview');
-    const typeEl = document.getElementById('type');
-    const qtyEl = document.getElementById('qty');
-    const scannerEl = document.getElementById('scanner');
-    const noteEl = document.getElementById('note');
-    const readerEl = document.getElementById('reader');
+    const elCode = document.getElementById('code');
+    const elType = document.getElementById('type');
+    const elQty = document.getElementById('qty');
+    const elScanner = document.getElementById('scanner');
+    const elNote = document.getElementById('note');
+    const elInfo = document.getElementById('info');
+    const elMsg = document.getElementById('msg');
+    const elHistoryWrap = document.getElementById('historyWrap');
+    const elHistoryList = document.getElementById('historyList');
+    const video = document.getElementById('video');
 
-    let scannerInstance = null;
-    let verifiedCode = '';
-    let lookupSeq = 0;
+    let stream = null;
+    let timer = null;
+    let rawScanValue = '';
+    let lastScanVal = '';
+    let lastScanAt = 0;
+    let saving = false;
 
-    function setStatus(msg, isError = false) {
-      statusEl.textContent = msg;
-      statusEl.className = 'status ' + (isError ? 'err' : 'ok');
+    const savedScanner = localStorage.getItem('pkg_scanner') || '';
+    if (savedScanner) elScanner.value = savedScanner;
+
+    function setMsg(text, cls = '') {
+      elMsg.textContent = text;
+      elMsg.className = 'box ' + cls;
     }
 
-    function setPreview(html, state = 'missing') {
-      previewEl.innerHTML = html;
-      previewEl.className = 'preview ' + state;
+    function applyPrefixType(raw) {
+      const val = String(raw || '').trim();
+      const upper = val.toUpperCase();
+      if (upper.startsWith('IN-') || upper.startsWith('IN_')) {
+        elType.value = 'IN';
+        return val.slice(3).trim();
+      }
+      if (upper.startsWith('OUT-') || upper.startsWith('OUT_')) {
+        elType.value = 'OUT';
+        return val.slice(4).trim();
+      }
+      return val;
     }
 
-    async function parseApiResponse(res) {
-      const text = await res.text();
-      try {
-        return JSON.parse(text);
-      } catch (_) {
-        const snippet = text.replace(/\s+/g, ' ').slice(0, 240);
-        throw new Error('Google ส่งหน้า HTML กลับมาแทน JSON (HTTP ' + res.status + '): ' + snippet);
+    function pushHistory(text) {
+      elHistoryWrap.style.display = 'block';
+      const div = document.createElement('div');
+      div.className = 'history-item';
+      div.textContent = text;
+      elHistoryList.prepend(div);
+      while (elHistoryList.children.length > 5) {
+        elHistoryList.removeChild(elHistoryList.lastChild);
       }
     }
 
-    async function lookupItem() {
-      const code = codeEl.value.trim();
-      verifiedCode = '';
-      const seq = ++lookupSeq;
-
-      if (!code) {
-        setPreview('ยังไม่ได้ตรวจสอบสินค้า', 'missing');
-        return null;
-      }
-
-      setPreview('กำลังค้นหาชื่อสินค้า...', 'missing');
-      try {
-        const url = `${WEB_APP_URL}?code=${encodeURIComponent(code)}`;
-        const res = await fetch(url, { method: 'GET', redirect: 'follow' });
-        const data = await parseApiResponse(res);
-        if (seq !== lookupSeq) return null;
-
-        if (!data.ok || !data.item) {
-          setPreview(`ไม่พบรหัสนี้ใน Master: <b>${code}</b>`, 'missing');
-          return null;
-        }
-
-        const it = data.item;
-        verifiedCode = code;
-        setPreview(
-          `<div class="preview-title">${it.name || '(ไม่มีชื่อสินค้า)'}</div>` +
-          `รหัส: <b>${it.sku}</b> · หมวด: ${it.category || '-'} · หน่วย: ${it.unit || '-'}<br>` +
-          `สต็อกปัจจุบัน: <b>${it.stock}</b> · สถานะ: ${it.status || '-'}`,
-          'found'
-        );
-        return it;
-      } catch (err) {
-        if (seq !== lookupSeq) return null;
-        setPreview('ตรวจชื่อสินค้าไม่สำเร็จ: ' + err.message, 'missing');
-        return null;
-      }
-    }
-
-    async function saveStock() {
-      const payload = {
-        code: codeEl.value.trim(),
-        type: typeEl.value,
-        qty: Number(qtyEl.value),
-        scanner: scannerEl.value.trim(),
-        note: noteEl.value.trim()
-      };
-
-      if (!payload.code) {
-        setStatus('กรุณากรอกหรือสแกนรหัสสินค้า', true);
+    async function lookup() {
+      const clean = applyPrefixType(elCode.value);
+      elCode.value = clean;
+      if (!clean) {
+        elInfo.textContent = 'ชื่อสินค้า: - | คงเหลือ: -';
         return;
       }
-
-      if (verifiedCode !== payload.code) {
-        const found = await lookupItem();
-        if (!found) {
-          setStatus('ไม่พบรหัสนี้ใน Master จึงยังไม่บันทึก กันพิมพ์ผิด', true);
-          return;
-        }
-      }
-
-      setStatus('กำลังบันทึก...');
+      elInfo.textContent = 'กำลังเช็กข้อมูล...';
       try {
-        const res = await fetch(WEB_APP_URL, {
-          method: 'POST',
-          redirect: 'follow',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify(payload)
-        });
-
-        const data = await parseApiResponse(res);
-        if (!data.ok) {
-          setStatus('บันทึกไม่สำเร็จ: ' + (data.error || 'ไม่ทราบสาเหตุ'), true);
-          return;
+        const res = await fetch(`${API_URL}?code=${encodeURIComponent(clean)}`, { cache: 'no-store' });
+        const data = await res.json();
+        if (data.ok && data.match) {
+          elInfo.textContent = `ชื่อสินค้า: ${data.match.name || '-'} | คงเหลือ: ${data.match.balance} ${data.match.unit || ''}`.trim();
+        } else if (data.ok) {
+          elInfo.textContent = 'ไม่พบรหัสใน Master (ยังบันทึกรายการลง Log ได้)';
+        } else {
+          elInfo.textContent = 'เช็กไม่ได้: ' + (data.error || 'unknown');
         }
-
-        setStatus(
-          `บันทึกสำเร็จ\nรหัส: ${data.sku} (${data.type} ${data.qty})\nคงเหลือ: ${data.stock} (สถานะ: ${data.status})`
-        );
-        codeEl.value = '';
-        noteEl.value = '';
-        verifiedCode = '';
-        setPreview('ยังไม่ได้ตรวจสอบสินค้า', 'missing');
-        codeEl.focus();
-      } catch (err) {
-        setStatus('ผิดพลาด: ' + err.message, true);
+      } catch (e) {
+        elInfo.textContent = 'เช็ก Master ไม่ได้: ' + e.message;
       }
     }
 
-    async function startCamera() {
-      if (typeof Html5Qrcode === 'undefined') {
-        setStatus('โหลดตัวสแกนกล้องไม่สำเร็จ ลองรีเฟรชหน้า', true);
-        return;
-      }
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        setStatus('เบราว์เซอร์นี้ไม่รองรับกล้อง หรือไม่ได้เปิดผ่าน HTTPS', true);
-        return;
-      }
-      if (scannerInstance) return;
-
-      readerEl.style.display = 'block';
-      scannerInstance = new Html5Qrcode('reader', { verbose: false });
-
-      const formats = (typeof Html5QrcodeSupportedFormats !== 'undefined')
-        ? [
-            Html5QrcodeSupportedFormats.QR_CODE,
-            Html5QrcodeSupportedFormats.CODE_128,
-            Html5QrcodeSupportedFormats.CODE_39,
-            Html5QrcodeSupportedFormats.EAN_13,
-            Html5QrcodeSupportedFormats.EAN_8,
-            Html5QrcodeSupportedFormats.UPC_A,
-            Html5QrcodeSupportedFormats.UPC_E
-          ]
-        : undefined;
-
-      const config = {
-        fps: 15,
-        qrbox: { width: 300, height: 110 },
-        aspectRatio: 1.777778,
-        ...(formats ? { formatsToSupport: formats } : {})
-      };
-
-      const onSuccess = async (decodedText) => {
-        codeEl.value = decodedText.trim();
-        setStatus('สแกนได้รหัส: ' + codeEl.value + ' — กำลังเช็กชื่อสินค้า...');
-        await stopCamera();
-        await lookupItem();
-      };
-
-      try {
-        await scannerInstance.start({ facingMode: 'environment' }, config, onSuccess, () => {});
-      } catch (_) {
-        try {
-          const cameras = await Html5Qrcode.getCameras();
-          if (!cameras || cameras.length === 0) throw new Error('ไม่พบกล้องในอุปกรณ์นี้');
-          const backCam = cameras.find(c => /back|rear|environment/i.test(c.label)) || cameras[cameras.length - 1];
-          await scannerInstance.start(backCam.id, config, onSuccess, () => {});
-        } catch (err) {
-          const detail = (err && (err.name || err.message))
-            ? `${err.name || ''} ${err.message || ''}`.trim()
-            : String(err || 'ไม่ได้รับอนุญาตหรือถูกบล็อกโดยระบบ');
-          setStatus('เปิดกล้องไม่ได้: ' + detail, true);
-          scannerInstance = null;
-          readerEl.style.display = 'none';
-        }
-      }
-    }
-
-    async function stopCamera() {
-      if (!scannerInstance) return;
-      try {
-        await scannerInstance.stop();
-        await scannerInstance.clear();
-      } catch (_) {}
-      scannerInstance = null;
-      readerEl.style.display = 'none';
-    }
-
-    codeEl.addEventListener('change', lookupItem);
-    codeEl.addEventListener('keydown', (e) => {
+    document.getElementById('btnLookup').addEventListener('click', lookup);
+    elCode.addEventListener('change', lookup);
+    elCode.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
-        lookupItem();
+        lookup();
       }
     });
-    codeEl.addEventListener('input', () => {
-      verifiedCode = '';
-    });
 
-    document.getElementById('btnCheck').addEventListener('click', lookupItem);
-    document.getElementById('btnSave').addEventListener('click', saveStock);
-    document.getElementById('btnStartCam').addEventListener('click', startCamera);
-    document.getElementById('btnStopCam').addEventListener('click', stopCamera);
+    async function startCam() {
+      try {
+        stopCam();
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' } },
+          audio: false
+        });
+        video.srcObject = stream;
+        video.style.display = 'block';
+        await video.play();
+        setMsg('เปิดกล้องแล้ว ส่องบาร์โค้ดได้เลย');
+
+        if (!('BarcodeDetector' in window)) {
+          setMsg('เบราว์เซอร์นี้ไม่รองรับ BarcodeDetector ให้พิมพ์หรือยิงรหัสลงช่องแทน', 'err');
+          return;
+        }
+        const detector = new BarcodeDetector({
+          formats: ['code_128', 'code_39', 'ean_13', 'ean_8', 'qr_code', 'upc_a', 'upc_e']
+        });
+        timer = setInterval(async () => {
+          try {
+            const codes = await detector.detect(video);
+            if (!codes || !codes.length) return;
+            const val = String(codes[0].rawValue || '').trim();
+            const now = Date.now();
+            if (!val || (val === lastScanVal && now - lastScanAt < 1800)) return;
+            lastScanVal = val;
+            lastScanAt = now;
+            rawScanValue = val;
+            elCode.value = applyPrefixType(val);
+            await lookup();
+            setMsg('สแกนได้: ' + val, 'ok');
+          } catch {}
+        }, 450);
+      } catch (e) {
+        setMsg(`เปิดกล้องไม่ได้: ${e.name || e.message}`, 'err');
+      }
+    }
+
+    function stopCam() {
+      if (timer) { clearInterval(timer); timer = null; }
+      if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+      video.style.display = 'none';
+    }
+
+    document.getElementById('btnCam').addEventListener('click', startCam);
+    document.getElementById('btnStop').addEventListener('click', stopCam);
+
+    document.getElementById('btnSave').addEventListener('click', async () => {
+      if (saving) return;
+      const code = applyPrefixType(elCode.value);
+      const qty = Number(elQty.value);
+      const scanner = elScanner.value.trim();
+      const note = elNote.value.trim();
+
+      if (!code || !(qty > 0)) {
+        setMsg('กรอกรหัสสินค้าและจำนวนให้ถูกต้องก่อน', 'err');
+        return;
+      }
+
+      if (scanner) localStorage.setItem('pkg_scanner', scanner);
+
+      const payload = {
+        code,
+        barcode: rawScanValue || code,
+        type: elType.value,
+        qty,
+        scanner,
+        note
+      };
+
+      saving = true;
+      setMsg('กำลังบันทึก...');
+
+      try {
+        let data = null;
+        try {
+          const res = await fetch(API_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(payload)
+          });
+          data = await res.json();
+        } catch {
+          const qs = new URLSearchParams({
+            action: 'save',
+            code: payload.code,
+            barcode: payload.barcode,
+            type: payload.type,
+            qty: String(payload.qty),
+            scanner: payload.scanner,
+            note: payload.note
+          });
+          const resGet = await fetch(`${API_URL}?${qs.toString()}`, { cache: 'no-store' });
+          data = await resGet.json();
+        }
+
+        if (!data || !data.ok) {
+          throw new Error((data && data.error) || 'บันทึกไม่สำเร็จ');
+        }
+
+        const balText = data.newBalance === null || data.newBalance === undefined ? '-' : data.newBalance;
+        const summary = `${data.type} ${data.code} x${data.qty} (แถว ${data.row}) | คงเหลือ: ${balText}`;
+        setMsg('บันทึกสำเร็จ: ' + summary, 'ok');
+        pushHistory(`${new Date().toLocaleTimeString('th-TH')} — ${summary}`);
+
+        elCode.value = '';
+        elNote.value = '';
+        elQty.value = '1';
+        rawScanValue = '';
+        elInfo.textContent = 'ชื่อสินค้า: - | คงเหลือ: -';
+      } catch (e) {
+        setMsg('บันทึกไม่สำเร็จ: ' + e.message, 'err');
+      } finally {
+        saving = false;
+      }
+    });
   </script>
 </body>
 </html>
