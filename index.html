@@ -1,106 +1,175 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="th">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>สแกนสต็อกบรรจุภัณฑ์</title>
-  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="https://unpkg.com/html5-qrcode" defer></script>
   <style>
-    body { font-family: sans-serif; margin: 0; padding: 14px; background: #f4f6f8; text-align: center; }
-    .box { max-width: 420px; margin: 0 auto 12px; background: #fff; padding: 12px; border-radius: 12px; text-align: left; }
-    input, button { width: 100%; box-sizing: border-box; font-size: 16px; padding: 10px; border-radius: 8px; margin-top: 6px; }
-    input { border: 1px solid #ccc; }
-    .modes { display: flex; gap: 8px; max-width: 420px; margin: 0 auto 12px; }
-    .modes button { color: #fff; border: 0; font-weight: bold; opacity: 0.6; }
-    .modes button.active { opacity: 1; outline: 3px solid #222; }
-    #btn-in { background: #28a745; }
-    #btn-out { background: #dc3545; }
-    #reader { max-width: 420px; margin: 0 auto 12px; background: #000; border-radius: 12px; overflow: hidden; }
-    #status { display: none; padding: 10px; border-radius: 8px; margin-top: 10px; font-weight: bold; background: #e8f5e9; }
-    .btn-send { background: #1a73e8; color: #fff; border: 0; font-weight: bold; }
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #f4f6f8; color: #111827; }
+    .wrap { max-width: 520px; margin: 0 auto; padding: 16px; }
+    .card { background: #fff; border-radius: 14px; padding: 16px; box-shadow: 0 2px 10px rgba(0,0,0,.06); margin-bottom: 12px; }
+    h1 { font-size: 1.2rem; margin: 0 0 12px; }
+    label { display: block; font-size: .9rem; font-weight: 600; margin: 10px 0 4px; }
+    input, select, button { width: 100%; box-sizing: border-box; padding: 12px; border-radius: 10px; font-size: 1rem; }
+    input, select { border: 1px solid #d1d5db; background: #fff; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+    button { border: 0; cursor: pointer; font-weight: 700; }
+    .btn-primary { background: #0f766e; color: #fff; margin-top: 12px; }
+    .btn-sub { background: #e5e7eb; color: #111827; }
+    #reader { width: 100%; border-radius: 12px; overflow: hidden; margin-top: 10px; display: none; }
+    .status { margin-top: 10px; padding: 12px; border-radius: 10px; font-size: .92rem; white-space: pre-wrap; word-break: break-word; background: #f3f4f6; }
+    .ok { background: #dcfce7; color: #166534; }
+    .err { background: #fee2e2; color: #991b1b; }
   </style>
 </head>
 <body>
-  <h3>สแกนสต็อกบรรจุภัณฑ์</h3>
+  <div class="wrap">
+    <div class="card">
+      <h1>สแกนรับ/เบิกบรรจุภัณฑ์</h1>
 
-  <div class="box">
-    <label>ชื่อผู้สแกน</label>
-    <input id="staff" list="staffs" placeholder="เลือกหรือพิมพ์ชื่อ">
-    <datalist id="staffs">
-      <option value="แตงกวา"><option value="ตั๊ก"><option value="มิว"><option value="แม็กซ์">
-    </datalist>
-  </div>
+      <div class="row">
+        <button type="button" class="btn-sub" id="btnStartCam">เปิดกล้องสแกน</button>
+        <button type="button" class="btn-sub" id="btnStopCam">ปิดกล้อง</button>
+      </div>
+      <div id="reader"></div>
 
-  <div class="modes">
-    <button id="btn-in" type="button" onclick="setMode('IN')">รับเข้า (+)</button>
-    <button id="btn-out" type="button" class="active" onclick="setMode('OUT')">เบิกออก (-)</button>
-  </div>
+      <label for="code">รหัสสินค้า หรือ บาร์โค้ด</label>
+      <input id="code" placeholder="เช่น 056-01-001-D" autocomplete="off" />
 
-  <div id="reader"></div>
+      <div class="row">
+        <div>
+          <label for="type">ประเภท</label>
+          <select id="type">
+            <option value="OUT">เบิกออก (OUT)</option>
+            <option value="IN">รับเข้า (IN)</option>
+          </select>
+        </div>
+        <div>
+          <label for="qty">จำนวน</label>
+          <input id="qty" type="number" min="0.01" step="any" value="1" />
+        </div>
+      </div>
 
-  <div class="box">
-    <label>รหัสบาร์โค้ด (สแกนหรือพิมพ์เองได้)</label>
-    <input id="code" placeholder="เช่น 056-01-001-D">
-    <label>จำนวน</label>
-    <input id="qty" type="number" value="1" min="1">
-    <label>หมายเหตุ</label>
-    <input id="note" placeholder="ถ้ามี">
-    <button class="btn-send" type="button" onclick="send(document.getElementById('code').value)">บันทึกสต็อก</button>
-    <div id="status"></div>
+      <label for="scanner">ผู้สแกน</label>
+      <input id="scanner" placeholder="ชื่อผู้สแกน" />
+
+      <label for="note">หมายเหตุ</label>
+      <input id="note" placeholder="ถ้ามี" />
+
+      <button type="button" class="btn-primary" id="btnSave">บันทึกสต็อก</button>
+      <div id="status" class="status">พร้อมใช้งาน</div>
+    </div>
   </div>
 
   <script>
-    const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbwhtSoJTlJ_qGelZLwrXWJjkMiYSqqayFZCIAeg9T7YTMkgR7xsYqcCxb5Ka_oc28WJ/exec';
-    let mode = 'OUT', busy = false;
+    const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbzI2LV9iUNq6JMz723tJ_qk8gyAgKhEP5XCVFex5h5NIz3ec3rh07Buvvvwr-jfWhHrHQ/exec';
 
-    function setMode(m) {
-      mode = m;
-      document.getElementById('btn-in').classList.toggle('active', m === 'IN');
-      document.getElementById('btn-out').classList.toggle('active', m === 'OUT');
+    const statusEl = document.getElementById('status');
+    const codeEl = document.getElementById('code');
+    const typeEl = document.getElementById('type');
+    const qtyEl = document.getElementById('qty');
+    const scannerEl = document.getElementById('scanner');
+    const noteEl = document.getElementById('note');
+    const readerEl = document.getElementById('reader');
+
+    let scannerInstance = null;
+
+    function setStatus(msg, isError = false) {
+      statusEl.textContent = msg;
+      statusEl.className = 'status ' + (isError ? 'err' : 'ok');
     }
 
-    async function send(barcode) {
-      if (busy) return;
-      const staff = document.getElementById('staff').value.trim();
-      const code = String(barcode || '').trim();
-      if (!staff || !code) return alert('กรอกชื่อผู้สแกนและรหัสสินค้าก่อนครับ');
-
-      busy = true;
-      localStorage.setItem('staff_pkg', staff);
-      const st = document.getElementById('status');
-      st.style.display = 'block';
-      st.textContent = 'กำลังบันทึก...';
-
+    async function parseApiResponse(res) {
+      const text = await res.text();
       try {
-        const r = await fetch(WEB_APP_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({
-            barcode: code,
-            mode: mode,
-            qty: Number(document.getElementById('qty').value) || 1,
-            scannerName: staff,
-            note: document.getElementById('note').value.trim()
-          })
-        });
-        const d = JSON.parse(await r.text());
-        st.textContent = d.success ? (d.message + ' | ' + d.stock) : d.message;
-        if (d.success) { document.getElementById('code').value = ''; document.getElementById('note').value = ''; }
-      } catch (e) {
-        st.textContent = 'ผิดพลาด: ' + e.message;
-      } finally {
-        setTimeout(() => busy = false, 1500);
+        return JSON.parse(text);
+      } catch (_) {
+        const snippet = text.replace(/\s+/g, ' ').slice(0, 240);
+        throw new Error('Google ส่งหน้า HTML กลับมาแทน JSON (HTTP ' + res.status + '): ' + snippet);
       }
     }
 
-    window.addEventListener('DOMContentLoaded', () => {
-      const saved = localStorage.getItem('staff_pkg');
-      if (saved) document.getElementById('staff').value = saved;
-      if (window.Html5QrcodeScanner) {
-        new Html5QrcodeScanner('reader', { fps: 10, qrbox: { width: 250, height: 150 } }, false)
-          .render(t => { document.getElementById('code').value = t; send(t); }, () => {});
+    async function saveStock() {
+      const payload = {
+        code: codeEl.value.trim(),
+        type: typeEl.value,
+        qty: Number(qtyEl.value),
+        scanner: scannerEl.value.trim(),
+        note: noteEl.value.trim()
+      };
+
+      if (!payload.code) {
+        setStatus('กรุณากรอกหรือสแกนรหัสสินค้า', true);
+        return;
       }
-    });
+
+      setStatus('กำลังบันทึก...');
+      try {
+        const res = await fetch(WEB_APP_URL, {
+          method: 'POST',
+          redirect: 'follow',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        });
+
+        const data = await parseApiResponse(res);
+        if (!data.ok) {
+          setStatus('บันทึกไม่สำเร็จ: ' + (data.error || 'ไม่ทราบสาเหตุ'), true);
+          return;
+        }
+
+        setStatus(
+          `บันทึกสำเร็จ\nรหัส: ${data.sku} (${data.type} ${data.qty})\nคงเหลือ: ${data.stock} (สถานะ: ${data.status})`
+        );
+        codeEl.value = '';
+        noteEl.value = '';
+        codeEl.focus();
+      } catch (err) {
+        setStatus('ผิดพลาด: ' + err.message, true);
+      }
+    }
+
+    async function startCamera() {
+      if (typeof Html5Qrcode === 'undefined') {
+        setStatus('โหลดตัวสแกนกล้องไม่สำเร็จ ลองรีเฟรชหน้า', true);
+        return;
+      }
+      if (scannerInstance) return;
+
+      readerEl.style.display = 'block';
+      scannerInstance = new Html5Qrcode('reader');
+      try {
+        await scannerInstance.start(
+          { facingMode: 'environment' },
+          { fps: 10, qrbox: { width: 240, height: 140 } },
+          (decodedText) => {
+            codeEl.value = decodedText.trim();
+            setStatus('สแกนได้รหัส: ' + codeEl.value);
+            stopCamera();
+          },
+          () => {}
+        );
+      } catch (err) {
+        setStatus('เปิดกล้องไม่ได้: ' + err.message, true);
+        scannerInstance = null;
+        readerEl.style.display = 'none';
+      }
+    }
+
+    async function stopCamera() {
+      if (!scannerInstance) return;
+      try {
+        await scannerInstance.stop();
+        await scannerInstance.clear();
+      } catch (_) {}
+      scannerInstance = null;
+      readerEl.style.display = 'none';
+    }
+
+    document.getElementById('btnSave').addEventListener('click', saveStock);
+    document.getElementById('btnStartCam').addEventListener('click', startCamera);
+    document.getElementById('btnStopCam').addEventListener('click', stopCamera);
   </script>
 </body>
 </html>
