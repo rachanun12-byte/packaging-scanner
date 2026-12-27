@@ -135,25 +135,40 @@
         setStatus('โหลดตัวสแกนกล้องไม่สำเร็จ ลองรีเฟรชหน้า', true);
         return;
       }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        setStatus('เบราว์เซอร์นี้ไม่รองรับกล้อง หรือไม่ได้เปิดผ่าน HTTPS', true);
+        return;
+      }
       if (scannerInstance) return;
 
       readerEl.style.display = 'block';
       scannerInstance = new Html5Qrcode('reader');
+      const config = { fps: 10, qrbox: { width: 240, height: 140 } };
+
+      const onSuccess = (decodedText) => {
+        codeEl.value = decodedText.trim();
+        setStatus('สแกนได้รหัส: ' + codeEl.value);
+        stopCamera();
+      };
+
       try {
-        await scannerInstance.start(
-          { facingMode: 'environment' },
-          { fps: 10, qrbox: { width: 240, height: 140 } },
-          (decodedText) => {
-            codeEl.value = decodedText.trim();
-            setStatus('สแกนได้รหัส: ' + codeEl.value);
-            stopCamera();
-          },
-          () => {}
-        );
-      } catch (err) {
-        setStatus('เปิดกล้องไม่ได้: ' + err.message, true);
-        scannerInstance = null;
-        readerEl.style.display = 'none';
+        await scannerInstance.start({ facingMode: 'environment' }, config, onSuccess, () => {});
+      } catch (_) {
+        try {
+          const cameras = await Html5Qrcode.getCameras();
+          if (!cameras || cameras.length === 0) {
+            throw new Error('ไม่พบกล้องในอุปกรณ์นี้');
+          }
+          const backCam = cameras.find(c => /back|rear|environment/i.test(c.label)) || cameras[cameras.length - 1];
+          await scannerInstance.start(backCam.id, config, onSuccess, () => {});
+        } catch (err) {
+          const detail = (err && (err.name || err.message))
+            ? `${err.name || ''} ${err.message || ''}`.trim()
+            : String(err || 'ไม่ได้รับอนุญาตหรือถูกบล็อกโดยระบบ');
+          setStatus('เปิดกล้องไม่ได้: ' + detail, true);
+          scannerInstance = null;
+          readerEl.style.display = 'none';
+        }
       }
     }
 
