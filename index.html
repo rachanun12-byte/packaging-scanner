@@ -7,7 +7,7 @@
   <script src="https://unpkg.com/html5-qrcode" defer></script>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #f4f6f8; color: #111827; }
-    .wrap { max-width: 520px; margin: 0 auto; padding: 16px; }
+    .wrap { max-width: 540px; margin: 0 auto; padding: 16px; }
     .card { background: #fff; border-radius: 14px; padding: 16px; box-shadow: 0 2px 10px rgba(0,0,0,.06); margin-bottom: 12px; }
     h1 { font-size: 1.2rem; margin: 0 0 12px; }
     label { display: block; font-size: .9rem; font-weight: 600; margin: 10px 0 4px; }
@@ -27,6 +27,14 @@
     .status { margin-top: 10px; padding: 12px; border-radius: 10px; font-size: .92rem; white-space: pre-wrap; word-break: break-word; background: #f3f4f6; }
     .ok { background: #dcfce7; color: #166534; }
     .err { background: #fee2e2; color: #991b1b; }
+    .log-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 16px; margin-bottom: 8px; }
+    .log-meta { font-size: .78rem; color: #6b7280; }
+    .btn-sm { width: auto; padding: 6px 10px; font-size: .82rem; border-radius: 8px; }
+    table { width: 100%; border-collapse: collapse; font-size: .82rem; }
+    th, td { padding: 7px 6px; border-bottom: 1px solid #e5e7eb; text-align: left; vertical-align: top; }
+    th { background: #f3f4f6; font-weight: 700; }
+    .nowrap { white-space: nowrap; }
+    .sub { color: #4b5563; font-size: .76rem; }
   </style>
 </head>
 <body>
@@ -42,7 +50,7 @@
 
       <label for="code">รหัสสินค้า หรือ บาร์โค้ด</label>
       <div class="row-code">
-        <input id="code" placeholder="เช่น 056-01-001-D" autocomplete="off" />
+        <input id="code" placeholder="เช่น 057-03-005-D" autocomplete="off" />
         <button type="button" class="btn-sub" id="btnCheck">เช็กชื่อ</button>
       </div>
 
@@ -70,6 +78,29 @@
 
       <button type="button" class="btn-primary" id="btnSave">บันทึกสต็อก</button>
       <div id="status" class="status">พร้อมใช้งาน</div>
+
+      <div class="log-head">
+        <div>
+          <strong>ประวัติล่าสุด (Log)</strong>
+          <div class="log-meta" id="logUpdated">กำลังโหลด...</div>
+        </div>
+        <button type="button" class="btn-sub btn-sm" id="btnRefreshLogs">รีเฟรช</button>
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>เวลา</th>
+              <th>สินค้า</th>
+              <th>รายการ</th>
+              <th>ก่อน→หลัง</th>
+            </tr>
+          </thead>
+          <tbody id="logBody">
+            <tr><td colspan="4" class="sub">กำลังโหลดข้อมูล...</td></tr>
+          </tbody>
+        </table>
+      </div>
     </div>
   </div>
 
@@ -84,10 +115,18 @@
     const scannerEl = document.getElementById('scanner');
     const noteEl = document.getElementById('note');
     const readerEl = document.getElementById('reader');
+    const logBodyEl = document.getElementById('logBody');
+    const logUpdatedEl = document.getElementById('logUpdated');
 
     let scannerInstance = null;
     let verifiedCode = '';
     let lookupSeq = 0;
+
+    function escapeHtml(s) {
+      return String(s ?? '').replace(/[&<>"']/g, m => ({
+        '&': '&', '<': '<', '>': '>', '"': '"', "'": '''
+      }[m]));
+    }
 
     function setStatus(msg, isError = false) {
       statusEl.textContent = msg;
@@ -127,23 +166,56 @@
         if (seq !== lookupSeq) return null;
 
         if (!data.ok || !data.item) {
-          setPreview(`ไม่พบรหัสนี้ใน Master: <b>${code}</b>`, 'missing');
+          setPreview(`ไม่พบรหัสนี้ใน Master: <b>${escapeHtml(code)}</b>`, 'missing');
           return null;
         }
 
         const it = data.item;
         verifiedCode = code;
         setPreview(
-          `<div class="preview-title">${it.name || '(ไม่มีชื่อสินค้า)'}</div>` +
-          `รหัส: <b>${it.sku}</b> · หมวด: ${it.category || '-'} · หน่วย: ${it.unit || '-'}<br>` +
-          `สต็อกปัจจุบัน: <b>${it.stock}</b> · สถานะ: ${it.status || '-'}`,
+          `<div class="preview-title">${escapeHtml(it.name || '(ไม่มีชื่อสินค้า)')}</div>` +
+          `รหัส: <b>${escapeHtml(it.sku)}</b> · หมวด: ${escapeHtml(it.category || '-')} · หน่วย: ${escapeHtml(it.unit || '-')}<br>` +
+          `สต็อกปัจจุบัน: <b>${escapeHtml(it.stock)}</b> · สถานะ: ${escapeHtml(it.status || '-')}`,
           'found'
         );
         return it;
       } catch (err) {
         if (seq !== lookupSeq) return null;
-        setPreview('ตรวจชื่อสินค้าไม่สำเร็จ: ' + err.message, 'missing');
+        setPreview('ตรวจชื่อสินค้าไม่สำเร็จ: ' + escapeHtml(err.message), 'missing');
         return null;
+      }
+    }
+
+    async function loadLogs() {
+      try {
+        const url = `${WEB_APP_URL}?action=logs&limit=15&_=${Date.now()}`;
+        const res = await fetch(url, { method: 'GET', redirect: 'follow' });
+        const data = await parseApiResponse(res);
+        if (!data.ok || !Array.isArray(data.logs)) {
+          logBodyEl.innerHTML = '<tr><td colspan="4" class="sub">โหลด Log ไม่สำเร็จ</td></tr>';
+          return;
+        }
+
+        if (data.logs.length === 0) {
+          logBodyEl.innerHTML = '<tr><td colspan="4" class="sub">ยังไม่มีรายการใน Log</td></tr>';
+        } else {
+          logBodyEl.innerHTML = data.logs.map(row => {
+            const shortTime = String(row.time || '').slice(5, 16);
+            const prevText = row.prevStock === '' || row.prevStock == null ? '-' : row.prevStock;
+            const nextText = row.nextStock === '' || row.nextStock == null ? '-' : row.nextStock;
+            return `
+              <tr>
+                <td class="nowrap">${escapeHtml(shortTime)}</td>
+                <td><b>${escapeHtml(row.sku)}</b><div class="sub">${escapeHtml(row.name || '-')}</div></td>
+                <td class="nowrap">${escapeHtml(row.type)} ${escapeHtml(row.qty)}</td>
+                <td class="nowrap">${escapeHtml(prevText)} → <b>${escapeHtml(nextText)}</b></td>
+              </tr>
+            `;
+          }).join('');
+        }
+        logUpdatedEl.textContent = 'อัปเดตล่าสุด ' + new Date().toLocaleTimeString('th-TH');
+      } catch (_) {
+        logUpdatedEl.textContent = 'ดึง Log ไม่สำเร็จ';
       }
     }
 
@@ -185,13 +257,14 @@
         }
 
         setStatus(
-          `บันทึกสำเร็จ\nรหัส: ${data.sku} (${data.type} ${data.qty})\nคงเหลือ: ${data.stock} (สถานะ: ${data.status})`
+          `บันทึกสำเร็จ\n${data.sku} (${data.name || '-'})\n${data.type} ${data.qty} · ยอด ${data.previousStock} → ${data.stock} (${data.status})`
         );
         codeEl.value = '';
         noteEl.value = '';
         verifiedCode = '';
         setPreview('ยังไม่ได้ตรวจสอบสินค้า', 'missing');
         codeEl.focus();
+        await loadLogs();
       } catch (err) {
         setStatus('ผิดพลาด: ' + err.message, true);
       }
@@ -281,6 +354,9 @@
     document.getElementById('btnSave').addEventListener('click', saveStock);
     document.getElementById('btnStartCam').addEventListener('click', startCamera);
     document.getElementById('btnStopCam').addEventListener('click', stopCamera);
+    document.getElementById('btnRefreshLogs').addEventListener('click', loadLogs);
+
+    loadLogs();
   </script>
 </body>
 </html>
